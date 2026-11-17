@@ -1,4 +1,4 @@
-# interview-video-workflow
+# Interview to Article
 
 [中文](README.md) | English
 
@@ -106,7 +106,7 @@ Everything else (Python, FFmpeg, yt-dlp) is installed for you.
 If you already use Claude Code or Codex, send it this:
 
 ```
-Please install https://github.com/songyang8964/interview-video-workflow :
+Please install https://github.com/songyang8964/interview-to-article :
 download the repository, then run its install.ps1 (powershell -ExecutionPolicy Bypass -File install.ps1),
 and tell me about any items marked [缺] in the final check.
 ```

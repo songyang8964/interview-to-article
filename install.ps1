@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-  一键安装 interview-video-workflow，支持 Claude Code 和 Codex。
+  一键安装 Interview to Article（访谈成文），支持 Claude Code 和 Codex。
 
   做五件事：
     1. 检查并安装依赖：Python、FFmpeg（缺什么用 winget 装什么），以及 Python 包 pillow、numpy

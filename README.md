@@ -1,4 +1,4 @@
-# interview-video-workflow
+# Interview to Article · 访谈成文
 
 中文 | [English](README.en.md)
 
@@ -104,7 +104,7 @@
 如果你已经在用 Claude Code 或 Codex，可以直接把下面这段话发给它：
 
 ```
-请帮我安装 https://github.com/songyang8964/interview-video-workflow ：
+请帮我安装 https://github.com/songyang8964/interview-to-article ：
 把仓库下载到本地，然后运行里面的 install.ps1（powershell -ExecutionPolicy Bypass -File install.ps1），
 装完把检查结果里显示 [缺] 的项目告诉我。
 ```
