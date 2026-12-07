@@ -147,7 +147,7 @@ foreach ($a in $agents) {
     if (Test-Path $backup) { Write-Host "    旧版技能已备份到 $backup" }
     Ok "$($a.Name)：interview-video、interview-analysis、interview-writing、writing-style"
 
-    # 可选：--deep-polish 要用的对抗式打磨技能，从原作者仓库下载，不随本仓库分发
+    # 下载深度润色所用的外部技能。未安装时，访谈技能内置的流程仍可执行。
     $ap = Join-Path $a.Skills 'adversarial-polish'
     if (Test-Path (Join-Path $ap 'SKILL.md')) { Ok "$($a.Name)：adversarial-polish（已有）" }
     else {
@@ -157,7 +157,7 @@ foreach ($a in $agents) {
             Ok "$($a.Name)：adversarial-polish（深度润色用，来自 jimliu/illustrated-agent-skills）"
         } catch {
             Remove-Item -Recurse -Force $ap -ErrorAction SilentlyContinue
-            Bad 'adversarial-polish 下载失败。不影响正常使用，只是 --deep-polish 用不了'
+            Bad 'adversarial-polish 下载失败。访谈技能将按内置流程执行深度润色。'
         }
     }
 }

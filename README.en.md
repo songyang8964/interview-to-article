@@ -73,7 +73,7 @@ Long stretches of speech are not dumped into quotation marks either:
 ## Features
 
 - **One message to start**: paste a link; downloading, writing, polishing, checking and screenshots happen automatically
-- **Outline check-in**: after the analysis you see the chapter plan and uncertain translations before any writing starts; or run fully automatic
+- **Deep polishing and one delivery by default.** Send the interview link. The outline and translations are reviewed internally and included with the finished article.
 - **Nothing left out**: every part of the interview must be accounted for, and anything missing is caught
 - **Doesn't read like a translation**: an AI that hasn't seen the English critiques the draft, and rule-based checks catch common translationese
 - **Guest's own words protected**: the guest's metaphors, examples and memorable lines are listed separately; polishing may reword them but never delete them
@@ -133,7 +133,7 @@ For what happens next, see [First run](#first-run).
 
 **① Download (about 1–3 minutes).** The assistant looks up the title, channel and length, then downloads the subtitles and video. It will ask for permission to run commands and access the network; allow it.
 
-**② Analysis, then a pause for you.** After reading the whole interview, the assistant shows you an outline, roughly like this (illustrative; the real one is in Chinese):
+**② Analysis and internal review.** After reading the interview, the assistant prepares an outline to include with the final article. It looks roughly like this:
 
 ```
 **1. The phone keeps saying "I'm here" even with the screen off** [00:00:00–00:07:59]
@@ -146,7 +146,7 @@ Unsure translation: render "Smith" as 史密斯 or 斯密?
 Speaker unclear: at 00:12:40 the host seems to be quoting someone else
 ```
 
-Reply "confirm" if it looks right, or just say what to change, e.g. "merge chapters 2 and 3" or "translate Smith as 史密斯".
+If you ask to see the outline first, you can request changes such as "merge chapters 2 and 3" or "translate Smith as 史密斯".
 
 **③ Writing, polishing, checking, screenshots.** These run on their own; you don't need to do anything.
 
@@ -157,7 +157,7 @@ Reply "confirm" if it looks right, or just say what to change, e.g. "merge chapt
 - what the fidelity check corrected
 - before/after pairs for the 5 largest edits, so you can spot-check in a few minutes
 
-To skip the outline pause, add `--auto` to the end of your message; the outline then comes with the final report.
+If you want to review the outline first, ask to see it before writing begins.
 
 ### Common requests
 
@@ -165,8 +165,7 @@ Copy these and replace `<link>` and `<name>` with your own:
 
 | You want to | Send |
 |---|---|
-| Run without stopping | `Use the interview-video skill on: <link> --auto` |
-| Polish more carefully (uses more quota) | `Use the interview-video skill on: <link> --deep-polish` |
+| Deep polish and deliver once | `<link>` |
 | Choose the file name | `Use the interview-video skill on: <link>, name it JaneDoe_Podcast_12` |
 | Resume after an interruption | `Continue the interview-video workflow: 素材\<name>` |
 | Get another round of critique | `Run another blind read on 素材\<name>, apply the sensible suggestions, then rerun the three gates` |
@@ -176,7 +175,6 @@ Copy these and replace `<link>` and `<name>` with your own:
 | Process a non-English interview | `Use the interview-video skill on: <link> — the video is in German` |
 
 - "The three gates" are the three checks in the report, and a "blind read" means having the AI that hasn't seen the English read it again. The assistant knows these terms, so copy them as is
-- Switches like `--auto` can also be said in plain words, e.g. "run it fully automatically" or "polish deeply"
 - `<name>` is this episode's short English name, e.g. `JaneDoe_Podcast_12`, shown in the report and in the `素材` folder (see the next section)
 
 ### Viewing and sharing the result
@@ -302,7 +300,7 @@ flowchart LR
     B --> C[Write chapters]
     B -.in parallel.-> G[Screenshots]
     C --> D[Blind read]
-    D --> E[Polish]
+    D --> E[Deep polish]
     E --> F[Check against the English]
     F --> H[Merge and final checks]
     G --> H
@@ -328,7 +326,7 @@ WARNs don't block completion, but each must be handled: fixed, or kept with a st
 
 **The blind reader is isolated.** It sees only the Chinese, never the English. In Claude Code it is a separate subagent; in Codex, `blind_read.ps1` starts a separate `codex exec` process for each chapter. Its comments are weighed one by one, not applied wholesale: the analysis step lists the guest's own metaphors and examples, which polishing may reword but never delete.
 
-**The approach depends on length.** Up to 30 minutes, one session does the work and hands only the blind read and screenshots to subagents. Longer interviews are coordinated by the main session, with analysis, writing, polishing, checking and screenshots handed to subagents, so tens of thousands of words of transcript don't sit in the main session's context. Measurements and trade-offs are in [docs/设计说明.md](docs/设计说明.md) (Chinese).
+**The approach depends on length.** Up to 30 minutes, one session does the work and uses subagents for the blind read, screenshots and deep polishing. Longer interviews are coordinated by the main session, with analysis, writing, polishing, checking and screenshots handed to subagents, so tens of thousands of words of transcript don't sit in the main session's context. Measurements and trade-offs are in [docs/设计说明.md](docs/设计说明.md) (Chinese).
 
 ### Output of each step
 
