@@ -118,6 +118,27 @@ def image_issues(article, text, plan):
     return errors
 
 
+def quotation_requirements(lines, transcript, expected_chapters=None, max_quote_words=None):
+    errors, count = quote_issues(lines, transcript)
+    chapters = article_chapters(lines)
+    expected = expected_chapters if expected_chapters is not None else len(chapters)
+    if len(chapters) != expected:
+        errors.append(f'识别到 {len(chapters)} 章，提纲要求 {expected} 章')
+    if max_quote_words is not None:
+        minimum = expected * MIN_QUOTE_WORDS
+        if minimum > max_quote_words:
+            errors.append(f'{expected} 章至少需要 {minimum} 个英文原词，当前上限为 {max_quote_words}；金句要求无法同时达成')
+        total = 0
+        for first, _, _, last in chapters:
+            for block in QUOTE_BLOCK.finditer('\n'.join(lines[first + 1:last])):
+                parts = block[0].splitlines()
+                if len(parts) == 3:
+                    total += len(words(parts[1][2:]).split())
+        if total > max_quote_words:
+            errors.append(f'成稿用了 {total} 个英文原词，超过上限 {max_quote_words}')
+    return errors, count
+
+
 def main():
     sys.stdout.reconfigure(encoding='utf-8')
     parser = argparse.ArgumentParser(description=__doc__)
@@ -134,27 +155,9 @@ def main():
     if args.expected_chapters is not None and args.expected_chapters < 1:
         parser.error('--expected-chapters 须为正整数')
     text = args.article.read_text(encoding='utf-8-sig')
-    quote_errors, count = quote_issues(text.splitlines(), args.transcript.read_text(encoding='utf-8-sig'))
-    errors = quote_errors
-    chapters = article_chapters(text.splitlines())
-    if args.max_quote_words is not None:
-        expected = args.expected_chapters if args.expected_chapters is not None else len(chapters)
-        minimum = expected * MIN_QUOTE_WORDS
-        if minimum > args.max_quote_words:
-            errors.append(f'{expected} 章至少需要 {minimum} 个英文原词，当前上限为 {args.max_quote_words}；金句要求无法同时达成')
-        total = 0
-        lines = text.splitlines()
-        for first, _, _, last in chapters:
-            for block in QUOTE_BLOCK.finditer('\n'.join(lines[first + 1:last])):
-                parts = block[0].splitlines()
-                if len(parts) == 3:
-                    total += len(words(parts[1][2:]).split())
-        if total > args.max_quote_words:
-            errors.append(f'成稿用了 {total} 个英文原词，超过上限 {args.max_quote_words}')
-    if args.expected_chapters is not None:
-        found_chapters = len(chapters)
-        if found_chapters != args.expected_chapters:
-            errors.append(f'识别到 {found_chapters} 章，提纲要求 {args.expected_chapters} 章')
+    errors, count = quotation_requirements(text.splitlines(),
+                                           args.transcript.read_text(encoding='utf-8-sig'),
+                                           args.expected_chapters, args.max_quote_words)
     image_summary = ''
     if args.images is not None:
         plan = json.loads(args.images.read_text(encoding='utf-8-sig'))

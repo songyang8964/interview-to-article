@@ -2,13 +2,14 @@
 import argparse
 import hashlib
 import json
+import subprocess
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from manuscript import article_chapters
 from reader_packets import reader_packets
-from verify_article import QUOTE_BLOCK, TRANSCRIPT_ROW
+from verify_article import QUOTE_BLOCK, TRANSCRIPT_ROW, image_issues, quotation_requirements
 
 
 def digest(data):
@@ -135,32 +136,110 @@ def review_issues(article, facts, plan, transcript, review):
     return errors
 
 
+def quote_lock(lines, source, expected_chapters, max_quote_words, permission):
+    """在起草前固定逐章引语及引用口径。格式规范化后再计算签名。"""
+    errors, _ = quotation_requirements(lines, source, expected_chapters, max_quote_words)
+    if errors:
+        raise ValueError("\n[ERROR] ".join(errors))
+    signatures = [
+        [digest(compact(m[0]).encode()) for m in QUOTE_BLOCK.finditer("\n".join(lines[start + 1:end]))]
+        for start, _, _, end in article_chapters(lines)
+    ]
+    return {
+        "chapter_count": expected_chapters,
+        "max_quote_words": max_quote_words,
+        "permission": permission,
+        "source_sha256": digest(source.encode()),
+        "quote_signatures": signatures,
+    }
+
+
+def required(args, parser, *keys):
+    missing = ["--" + key.replace("_", "-") for key in keys if not getattr(args, key)]
+    if missing:
+        parser.error(f"{args.mode} 需要 " + "、".join(missing))
+
+
+def write_new(path, data):
+    with path.open("x", encoding="utf-8") as handle:
+        json.dump(data, handle, ensure_ascii=False, indent=2)
+        handle.write("\n")
+
+
 def main():
     sys.stdout.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=["prepare", "check"])
+    parser.add_argument("mode", choices=["lock-quotes", "prepare", "check"])
     parser.add_argument("article", type=Path)
-    parser.add_argument("--facts", type=Path, required=True)
-    parser.add_argument("--images", type=Path, required=True)
+    parser.add_argument("--facts", type=Path)
+    parser.add_argument("--images", type=Path)
     parser.add_argument("--transcript", type=Path, required=True)
-    parser.add_argument("--review", type=Path, required=True)
+    parser.add_argument("--quote-transcript", type=Path, help="必要时为同一来源提供细到引语起点的逐字稿")
+    parser.add_argument("--review", type=Path)
+    parser.add_argument("--quote-lock", type=Path)
+    parser.add_argument("--expected-chapters", type=int)
+    parser.add_argument("--coverage", nargs="+", help="已完成的覆盖表，可以使用通配符")
+    permissions = parser.add_mutually_exclusive_group()
+    permissions.add_argument("--max-quote-words", type=int, help="本篇可逐字摘录的英文总词数")
+    permissions.add_argument("--quote-permission", help="摘录不限词数的实际依据，例如作者提供的授权文件")
     args = parser.parse_args()
+    for label, value in (("expected-chapters", args.expected_chapters), ("max-quote-words", args.max_quote_words)):
+        if value is not None and value < 1:
+            parser.error(f"--{label} 须为正整数")
+    if args.mode == "lock-quotes":
+        required(args, parser, "quote_lock", "expected_chapters")
+        if not args.max_quote_words and not (args.quote_permission or "").strip():
+            parser.error("先记录 --max-quote-words 或 --quote-permission")
+    else:
+        if args.max_quote_words is not None or args.quote_permission is not None:
+            parser.error("引用口径只在 lock-quotes 时设定，check 使用锁定记录")
+        required(args, parser, "facts", "images", "review")
+        if args.mode == "check":
+            required(args, parser, "quote_lock", "coverage", "expected_chapters")
     try:
+        source = args.transcript.read_text(encoding="utf-8-sig")
+        quote_source = (args.quote_transcript or args.transcript).read_text(encoding="utf-8-sig")
+        if args.mode == "lock-quotes":
+            lock = quote_lock(args.article.read_text(encoding="utf-8-sig").splitlines(), quote_source,
+                              args.expected_chapters, args.max_quote_words, args.quote_permission)
+            write_new(args.quote_lock, lock)
+            print("逐章引语已验证并锁定")
+            return 0
+
         facts = read_json(args.facts)
         images = read_json(args.images)
-        source = args.transcript.read_text(encoding="utf-8-sig")
         if args.mode == "prepare":
-            output = review_template(args.article, facts, images, source)
-            with args.review.open("x", encoding="utf-8") as handle:
-                json.dump(output, handle, ensure_ascii=False, indent=2)
-                handle.write("\n")
+            write_new(args.review, review_template(args.article, facts, images, source))
             return 0
+
+        lock = read_json(args.quote_lock)
+        budget = lock["max_quote_words"]
+        permission = lock["permission"]
+        if (budget is None) == (permission is None) or (
+            budget is None and (not isinstance(permission, str) or not permission.strip())
+        ) or (budget is not None and (type(budget) is not int or budget < 1)):
+            raise ValueError("起草前引语锁定缺少有效的引用口径")
+        text = args.article.read_text(encoding="utf-8-sig")
+        current = quote_lock(text.splitlines(), quote_source, args.expected_chapters, budget, permission)
         errors = review_issues(args.article, facts, images, source, read_json(args.review))
+        if lock != current:
+            errors.append("最终章数、引语内容或引语原稿已变化；请重新逐条核对并锁定")
+        errors.extend(image_issues(args.article, text, images))
+        if not errors:
+            folder = Path(__file__).resolve().parent
+            for name, arguments in (
+                ("lint_zh.py", [args.article, "--full"]),
+                ("coverage.py", [args.transcript, *args.coverage, "--article", args.article]),
+            ):
+                result = subprocess.run([sys.executable, "-P", str(folder / name), *map(str, arguments)])
+                if result.returncode:
+                    errors.append(f"{name} 未通过")
     except (OSError, ValueError, TypeError, KeyError, AttributeError) as error:
         errors = [str(error)]
     for error in errors:
         print(f"[ERROR] {error}")
-    print(f"编辑验收 ERROR {len(errors)}")
+    result_name = "引语前置验收" if args.mode == "lock-quotes" else "交付验收"
+    print(f"{result_name} ERROR {len(errors)}")
     return bool(errors)
 
 

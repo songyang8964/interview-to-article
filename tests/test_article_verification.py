@@ -218,6 +218,56 @@ class DeliveryTests(unittest.TestCase):
             run('lint_zh.py', article, '--full')
             run('coverage.py', transcript, coverage, '--article', article)
             run('verify_article.py', article, '--transcript', transcript, '--images', plan)
+            facts_path, review_path, lock_path = (materials / name for name in ("facts.json", "review.json", "lock.json"))
+            facts = [
+                {"id": "observation", "chapter": "01", "time": "00:00:10", "detail": "记录观察", "keep": ["玛雅", "观察结果"]},
+                {"id": "check", "chapter": "02", "time": "00:00:20", "detail": "利奥复查", "keep": ["利奥", "复查"]},
+            ]
+            facts_path.write_text(json.dumps(facts), encoding="utf-8")
+            lock_args = ["lock-quotes", article, "--transcript", transcript, "--expected-chapters", "2", "--quote-lock", lock_path]
+            gate_args = ["check", article, "--transcript", transcript, "--coverage", coverage, "--expected-chapters", "2",
+                         "--facts", facts_path, "--images", plan, "--review", review_path, "--quote-lock", lock_path]
+
+            def attempt(args):
+                return subprocess.run([sys.executable, "-P", str(tools / "release_review.py"), *map(str, args)],
+                                      capture_output=True, encoding="utf-8")
+
+            refused = attempt(lock_args + ["--max-quote-words", "9"])
+            self.assertEqual(refused.returncode, 1, refused.stdout)
+            self.assertIn("金句要求无法同时达成", refused.stdout)
+            self.assertFalse(lock_path.exists())
+            run("release_review.py", *lock_args, "--max-quote-words", "20")
+
+            def sign():
+                review = review_template(article, facts, json.loads(plan.read_text(encoding="utf-8")), TALK)
+                review["editor"] = "编辑"
+                for row in review["chapters"].values():
+                    row.update(reader="读者", retelling="两名研究者先记录再复查。", seam="从观察承接到复查。",
+                               state="通过", open_issues=[])
+                review["facts"]["observation"]["anchor"] = "玛雅看见新的现象，先把观察结果记了下来。"
+                review["facts"]["check"]["anchor"] = "利奥复查了实验结果。"
+                for row in review["quotes"].values():
+                    row.update(standalone=True, same_scope=True, reason="完整说出研究步骤。")
+                review["images"]["frame.jpg"].update(shot_group="桌面", visible_detail="实验记录",
+                                                    why_here="展示记录步骤", compared="比远景看得清")
+                review_path.write_text(json.dumps(review), encoding="utf-8")
+                return review
+
+            sign()
+            run("release_review.py", *gate_args)
+
+            article.write_text(text.replace(block(), ""), encoding="utf-8")
+            self.assertFalse(sign()["quotes"].get("01.1"))
+            refused = attempt(gate_args)
+            self.assertEqual(refused.returncode, 1, refused.stdout)
+            self.assertIn("逐字双语金句 0 条", refused.stdout)
+
+            article.write_text(text.replace("先要有好奇心。", "先保留对问题的好奇。"), encoding="utf-8")
+            sign()
+            refused = attempt(gate_args)
+            self.assertEqual(refused.returncode, 1, refused.stdout)
+            self.assertIn("引语内容或引语原稿已变化", refused.stdout)
+
 
 
 if __name__ == '__main__':
