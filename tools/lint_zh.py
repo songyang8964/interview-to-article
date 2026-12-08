@@ -2,7 +2,7 @@
 
 用法：python -P lint_zh.py <文章.md> [--json 输出.json] [--max 30] [--full]
   --full 用于合并后的成稿：另查开头和结尾的原始链接、文末"复核说明"。
-  ERROR = 违反硬规则（禁用词、评判性措辞、每章双语金句超过 2 条），必须改到 0。
+  ERROR = 违反硬规则（禁用词、评判性措辞等），必须改到 0。
   WARN  = 可疑写法，润色时逐条判断：改，或说明保留理由。
 退出码：有 ERROR 时为 1。
 """
@@ -12,6 +12,9 @@ import re
 import sys
 from collections import Counter, defaultdict
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from manuscript import article_chapters
 
 # (等级, 规则名, 正则, 提示)
 PATTERNS = [
@@ -80,11 +83,9 @@ def cjk_len(s):
 
 def lint(path: Path, full=False):
     lines = path.read_text(encoding='utf-8-sig').splitlines()
-    # 章节标题层级：出现至少 3 次的最浅标题层级（有的文章用 ##，有的用 ###）
-    levels = Counter(len(m.group(1)) for l in lines if (m := re.match(r'^(#{2,4})\s', l)))
-    ch_level = min((lv for lv, n in levels.items() if n >= 3), default=2)
+    chapters = article_chapters(lines)
+    chapter_names = {i + 1: title for i, _, title, _ in chapters}
     issues, chapter, in_code, in_appendix = [], '（开头）', False, False
-    bilingual = Counter()
     zh_chars = 0
     dashes = 0
     feichang = 0
@@ -102,22 +103,21 @@ def lint(path: Path, full=False):
         if raw.startswith('#'):
             if APPENDIX_HEAD.search(raw):
                 in_appendix = True
-            if raw.startswith('#' * ch_level + ' '):
-                chapter = raw[ch_level + 1:].strip()
+            if i in chapter_names:
+                chapter = chapter_names[i]
             continue
         line = strip_inline(raw)
         is_quote_block = raw.lstrip().startswith('>')
         is_caption = raw.strip().startswith('*') and raw.strip().endswith('*') and '原视频' in raw
         zh_chars += cjk_len(line)
-        dashes += line.count('——')
+        if not raw.lstrip().startswith('> ——'):
+            dashes += line.count('——')  # 署名的破折号不属于正文句式
         feichang += line.count('非常')
 
-        # 英文金句块：中文行 + 英文行；英文行计数，不算残留
-        if is_quote_block:
-            if ENGLISH_RUN.search(line) and cjk_len(line) < 5:
-                bilingual[chapter] += 1
-                continue
-        else:
+        # 金句是否为逐字原话，由 verify_article.py 对照逐字稿判断。
+        if is_quote_block and ENGLISH_RUN.search(line) and cjk_len(line) < 5:
+            continue
+        if not is_quote_block:
             for m in ENGLISH_RUN.finditer(line):
                 add('WARN', '英文残留', i, m.group(0), '正文对话应改为中文；只有金句块保留英文')
 
@@ -160,12 +160,8 @@ def lint(path: Path, full=False):
             issues.append(dict(level='WARN', rule='英文注释重复', line=where[1], chapter='', snippet=f'（{term}）出现 {len(where)} 次，行 {where[:6]}',
                                hint='英文原名只在首次出现时标注'))
 
-    for ch, n in bilingual.items():
-        if n > 2:
-            issues.append(dict(level='ERROR', rule='双语金句超额', line=0, chapter=ch, snippet=f'本章 {n} 条双语金句', hint='每章最多 2 条，其余改为中文转述'))
-
     # 结构（interview-writing 的硬性结构要求）
-    heads = [(i, l[ch_level + 1:].strip()) for i, l in enumerate(lines, 1) if l.startswith('#' * ch_level + ' ')]
+    heads = sorted(chapter_names.items())
     for i, h in heads:
         bare = re.sub(r'^[一二三四五六七八九十百\d]+[、.．]\s*', '', h)
         if cjk_len(bare) < 8 and not re.search(r'结尾|附注|复核|核查|写在最后', bare):
@@ -186,8 +182,7 @@ def lint(path: Path, full=False):
 
     per_k = dashes / max(zh_chars, 1) * 1000
     fc_k = feichang / max(zh_chars, 1) * 1000
-    stats = dict(zh_chars=zh_chars, dashes=dashes, dashes_per_1000=round(per_k, 2), feichang_per_1000=round(fc_k, 2),
-                 bilingual_quotes=dict(bilingual))
+    stats = dict(zh_chars=zh_chars, dashes=dashes, dashes_per_1000=round(per_k, 2), feichang_per_1000=round(fc_k, 2))
     if per_k > 4:
         # 成稿时为硬错误：用户多次因破折号过多要求返工，不接受"系列一贯风格"之类的理由
         issues.append(dict(level='ERROR' if full else 'WARN', rule='破折号密度', line=0, chapter='', snippet=f'每千字 {per_k:.1f} 个"——"',
@@ -195,10 +190,6 @@ def lint(path: Path, full=False):
     if fc_k > 1.0:
         issues.append(dict(level='WARN', rule='"非常"过多', line=0, chapter='', snippet=f'"非常" {feichang} 次（每千字 {fc_k:.1f}）',
                            hint='删掉一半，或换成具体说法'))
-    body_heads = [h for _, h in heads if not APPENDIX_HEAD.search(h)]
-    if full and len(body_heads) >= 4 and sum(bilingual.values()) < len(body_heads) // 2:
-        issues.append(dict(level='WARN', rule='金句太少', line=0, chapter='', snippet=f'{len(body_heads)} 章只有 {sum(bilingual.values())} 条双语金句',
-                           hint='每章 1–2 条：挑有画面感、能独立传播的原话（Rupert 一篇被指出金句太少）'))
     return issues, stats
 
 

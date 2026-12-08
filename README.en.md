@@ -177,6 +177,8 @@ Copy these and replace `<link>` and `<name>` with your own:
 - "The three gates" are the three checks in the report, and a "blind read" means having the AI that hasn't seen the English read it again. The assistant knows these terms, so copy them as is
 - `<name>` is this episode's short English name, e.g. `JaneDoe_Podcast_12`, shown in the report and in the `素材` folder (see the next section)
 
+Select quotes for each chapter before drafting. A highlighted quote must make sense on its own in both languages and contain at least five English words. The [editorial sign-off](skills/interview-video/references/编辑验收.md) documents retained facts, independent reader feedback on the assembled article, and screenshot choices.
+
 ### Viewing and sharing the result
 
 The result is in the `访谈长文` folder:

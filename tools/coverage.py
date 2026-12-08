@@ -25,6 +25,9 @@ import re
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from manuscript import article_chapters
+
 TS = re.compile(r'^\[(\d{2}:\d{2}:\d{2})\]\s')
 VALID = {'写入', '合并', '排除'}
 
@@ -43,6 +46,7 @@ def main():
     a = ap.parse_args()
 
     stamps = [m.group(1) for line in a.transcript.read_text(encoding='utf-8-sig').splitlines() if (m := TS.match(line))]
+    stamps = list(dict.fromkeys(stamps))  # 覆盖表以时间戳为键，同秒发言由核对者一起复核
     if not stamps:
         sys.exit('逐字稿中没有 [HH:MM:SS] 段落')
     paths = []
@@ -70,6 +74,8 @@ def main():
                     errors.append(f'{where}：处理"{act}"不是 写入/合并/排除')
                 elif act != '写入' and not note:
                     errors.append(f'{where}：{t} {act}，但没有写说明')
+                if act in ('写入', '合并') and not (r.get('章节') or '').strip():
+                    errors.append(f'{where}：{t} {act}，但没有登记章节')
                 # 跨表重复（章节交界）：有任何一行写入/合并，就以它为准
                 if t not in table or (table[t][1] == '排除' and act in ('写入', '合并')):
                     table[t] = (r.get('章节') or '').strip(), act, note
@@ -101,29 +107,22 @@ def main():
 
     if a.article:
         lines = a.article.read_text(encoding='utf-8-sig').splitlines()
-        heads = [(i, len(l) - len(l.lstrip('#')), l.lstrip('#').strip()) for i, l in enumerate(lines) if l.startswith('#')]
+        ch_heads = article_chapters(lines)
         ch_secs = {}
         for t in stamps:
             if t in table and table[t][1] in ('写入', '合并') and table[t][0]:
                 ch_secs[table[t][0]] = ch_secs.get(table[t][0], 0) + dur[t]
-        # 章节列填的是章号（"01""3"）时，对应到第 N 个章标题：取出现至少 3 次的最浅标题层级
-        lv_count = {}
-        for _, lv, _ in heads:
-            lv_count[lv] = lv_count.get(lv, 0) + 1
-        ch_level = min((lv for lv, n in lv_count.items() if n >= 3 and lv >= 2), default=2)
-        ch_heads = [h for h in heads if h[1] == ch_level and not re.search(r'附注|复核|写在最后', h[2])]
         density = {}
         for ch, secs in ch_secs.items():
             if re.fullmatch(r'\d{1,3}', ch):
                 k = int(ch)
                 hit = ch_heads[k - 1] if 0 < k <= len(ch_heads) else None
             else:
-                hit = next((h for h in heads if ch in h[2] or h[2] in ch), None)
+                hit = next((h for h in ch_heads if ch == h[2]), None)
             if not hit:
                 errors.append(f'覆盖表中的章节"{ch}"在成稿标题中找不到')
                 continue
-            i, level, _ = hit
-            end = next((j for j, lv, _ in heads if j > i and lv <= level), len(lines))
+            i, _, _, end = hit
             chars = len(re.findall(r'[一-鿿]', '\n'.join(lines[i + 1:end])))
             density[ch] = (chars / max(secs / 60, 0.5), chars, secs)
         # 章节密度：每分钟访谈写成多少字。明显低于中位数的章节，多半有整段被概括掉
@@ -134,7 +133,7 @@ def main():
                 if d < med * 0.5 and secs >= 120:
                     warns.append(f'"{ch}"偏薄：{secs // 60} 分钟访谈只写了 {chars} 字（每分钟 {d:.0f} 字，不到中位数一半），逐段对照逐字稿查遗漏')
 
-    print(f'逐字稿 {len(stamps)} 段；已登记 {len(stamps) - len(missing)} 段；排除 {len(excluded)} 段，约 {ex_total // 60} 分钟（占 {ex_total / max(total, 1):.1%}）')
+    print(f'逐字稿 {len(stamps)} 个唯一时间戳；已登记 {len(stamps) - len(missing)} 个；排除 {len(excluded)} 个，约 {ex_total // 60} 分钟（占 {ex_total / max(total, 1):.1%}）')
     for t, d, note in excluded:
         print(f'  排除 [{t}] {d} 秒：{note}')
     for w in warns:
