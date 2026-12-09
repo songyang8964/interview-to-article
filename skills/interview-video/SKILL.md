@@ -1,6 +1,6 @@
 ---
 name: interview-video
-description: 从 YouTube 访谈链接一路做到配有原视频画面的中文访谈长文：下载字幕和视频 → 逐字稿 → 分析提纲与译名表 → 逐章写作 → 盲读挑刺与深度润色 → 逐段覆盖与偏向核对 → 配图 → 终稿审查与三道闸门。30 分钟以内主对话直接做，30 分钟以上拆给子 agent。触发词：YouTube 访谈链接、写访谈长文、访谈实录、interview-video。
+description: 从 YouTube 访谈链接一路做到配有原视频画面的中文访谈长文：优先查找官方逐字稿 → 分析提纲与译名表 → 逐章写作 → 盲读挑刺与深度润色 → 逐段覆盖与偏向核对 → 配图 → 终稿审查与三道闸门。30 分钟以内主对话直接做，30 分钟以上拆给子 agent。触发词：YouTube 访谈链接、写访谈长文、访谈实录、interview-video。
 ---
 
 # interview-video：YouTube 访谈 → 中文访谈长文
@@ -32,7 +32,7 @@ description: 从 YouTube 访谈链接一路做到配有原视频画面的中文�
 
 | 步骤 | 产物（都在 `素材\<slug>\` 下，成稿和配图除外） |
 |---|---|
-| 1 下载 | `source.info.json`、`source.*.json3`、`video.mp4`、`transcript.md` |
+| 1 确认逐字稿来源 | `transcript.md`、`source.info.json`、`video.mp4`，使用字幕补齐时另有 `source.*.json3` |
 | 2 分析 | `分析素材包.md`、`译名表.md` |
 | 3 写作 | `chapters\NN.md`（分工模式另有 `chapters\NN.brief.md`） |
 | 4 盲读与润色 | `盲读\NN.json` 或 `盲读挑刺.json`、`润色记录*.json` |
@@ -40,9 +40,19 @@ description: 从 YouTube 访谈链接一路做到配有原视频画面的中文�
 | 6 配图 | `配图计划.json`、`根\<slug>_访谈长文_assets\` |
 | 7 终稿 | `文末附注.md`、`根\<slug>_访谈长文.md`、`lint.json` |
 
-## 第 1 步：下载与逐字稿
+## 第 1 步：先找官方逐字稿
 
-先查标题、频道和时长，用来起 slug、定模式：
+1. 根据节目名、期号、嘉宾和原视频链接识别同一期。主动检查视频简介、节目官网的本期页面、节目方的播客页面和官方附件，可加 `transcript` 或 `full transcript` 搜索。确认发布者、访谈版本和覆盖范围。媒体报道、摘要、节选和第三方转录不能记为官方全文。
+2. 找到官方全文就保留原话和说话人，只归一化排版和时间戳格式。工作稿为 `素材/<slug>/transcript.md`，文件顶部写节目名、`- 链接：<原视频 URL>` 和 `- 逐字稿来源：<官方原稿 URL>`。正文按 `[HH:MM:SS] 说话人：发言` 组织。稿件缺时码时，用原片或同一期字幕给原稿段落定位，保留原稿措辞。碰到剪辑版时间不一致，先逐段对齐。找不到可靠对应时标出缺项，避免猜时间。
+3. 确认官方没有全文时，依次选节目方发布的人工字幕、有来源可核对的第三方全文、自动字幕。官方稿只有节选时优先采用已覆盖的片段，缺段用次级来源补齐并标明来源。将搜索结论记在工作稿头部，后续以同一份稿件分析、选句与核对覆盖。单独记录英文引语可用的摘录口径。
+
+官方或第三方全文已整理进 `transcript.md` 时，用现有脚本只获取元数据和配图用视频：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File 根\tools\fetch.ps1 -Url "<链接>" -Slug "<slug>" -PreserveTranscript
+```
+
+需要用字幕生成工作稿时，再运行默认下载命令：
 
 ```powershell
 根\tools\yt-dlp.exe --no-playlist --skip-download --print "%(title)s | %(channel)s | %(duration_string)s | %(upload_date)s" "<链接>"
@@ -281,7 +291,7 @@ python -P {根}\tools\report.py {根}\素材\{slug}
 
 | 脚本 | 用法 | 作用 |
 |---|---|---|
-| `fetch.ps1` | `-Url <链接> -Slug <slug> [-SkipVideo] [-CookiesFrom chrome] [-Lang en]` | 下载元数据、字幕、720p 视频，生成 transcript.md |
+| `fetch.ps1` | `-Url <链接> -Slug <slug> [-PreserveTranscript] [-SkipVideo] [-CookiesFrom chrome] [-Lang en]` | 默认根据字幕生成工作稿。使用 `-PreserveTranscript` 时只获取元数据及配图用视频，保留现有工作稿 |
 | `pack_chapter.py` | `<素材目录> [章号 ...] [--card 卡片.md ...]` | 生成每章的写作材料 `chapters\NN.brief.md`，可把规则卡放在最前面 |
 | `verify_article.py` | <成稿> --transcript <逐字稿> --images <配图计划> | 核实逐字原话、逐章条数与成稿图片。起草前用 `--quotes-only` |
 | `lint_zh.py` | `<文件> [--full] [--json 输出] [--max N]` | 中文质量检查，有 ERROR 时退出码为 1 |

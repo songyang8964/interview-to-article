@@ -4,7 +4,7 @@
 
 **Turn English YouTube interviews into long-form Chinese articles that read like they were written in Chinese, illustrated with screenshots from the video.**
 
-Paste a video link into Claude Code or Codex. The AI downloads the subtitles, writes, polishes, checks against the original, picks screenshots, and hands you a Markdown article with images plus a review report.
+Paste a video link into Claude Code or Codex. The assistant looks for the publisher’s full transcript first, then writes, polishes, checks the article against the source, and picks screenshots. You get a Markdown article with images and a review report.
 
 ![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11-blue) ![Works with](https://img.shields.io/badge/works%20with-Claude%20Code%20%7C%20Codex-orange)
 
@@ -131,7 +131,7 @@ For what happens next, see [First run](#first-run).
 
 ### First run
 
-**① Download (about 1–3 minutes).** The assistant looks up the title, channel and length, then downloads the subtitles and video. It will ask for permission to run commands and access the network; allow it.
+**① Find the transcript.** The assistant checks the video description, show website, and episode page. It uses the publisher’s full transcript when available and aligns any missing timestamps to the video or captions. For missing sections, it identifies and uses a fallback source.
 
 **② Analysis and internal review.** After reading the interview, the assistant prepares an outline to include with the final article. It looks roughly like this:
 
@@ -298,7 +298,7 @@ The installer does five things: checks and installs dependencies; prepares the w
 
 ```mermaid
 flowchart LR
-    A[Download subtitles and video] --> B[Analysis and outline]
+    A[Look for the official transcript] --> B[Analysis and outline]
     B --> C[Write chapters]
     B -.in parallel.-> G[Screenshots]
     C --> D[Blind read]
@@ -336,7 +336,7 @@ Each episode's working files live under `素材\<name>\`. This is how resuming w
 
 | Step | What it does | Output |
 |---|---|---|
-| 1 Download | Downloads metadata, subtitles and 720p video; builds a timestamped transcript in 30–60 second paragraphs | `source.info.json`, `source.*.json3`, `video.mp4`, `transcript.md` |
+| 1 Confirm the source | Uses the publisher’s transcript when available, aligns timestamps, and retrieves fallback captions and video as needed | `transcript.md`, `source.info.json`, `video.mp4`, fallback captions when used |
 | 2 Analysis | Extracts key points, quotes and the guest's own wording; splits chapters; fixes translations of names and terms | `分析素材包.md` (analysis pack), `译名表.md` (glossary) |
 | 3 Writing | Writes each chapter from the outline, then runs the Chinese check | `chapters\01.md`, `02.md`, … |
 | 4 Blind read and polish | A reviewer who hasn't seen the English critiques the text; polishing follows | `盲读\` (blind read), `润色记录*.json` (polish log) |
