@@ -131,7 +131,7 @@ For what happens next, see [First run](#first-run).
 
 ### First run
 
-**① Find the transcript.** The assistant checks the video description, show website, and episode page. It uses the publisher’s full transcript when available and aligns any missing timestamps to the video or captions. For missing sections, it identifies and uses a fallback source.
+**① Find and download the transcript.** The assistant checks the video description, show website, and episode page. It saves the full transcript locally, checks its coverage, then processes the local copy. It aligns missing timestamps to the video or captions and identifies any fallback sources used to fill gaps.
 
 **② Analysis and internal review.** After reading the interview, the assistant prepares an outline to include with the final article. It looks roughly like this:
 
@@ -298,7 +298,7 @@ The installer does five things: checks and installs dependencies; prepares the w
 
 ```mermaid
 flowchart LR
-    A[Look for the official transcript] --> B[Analysis and outline]
+    A[Find and download the full transcript] --> B[Analysis and outline]
     B --> C[Write chapters]
     B -.in parallel.-> G[Screenshots]
     C --> D[Blind read]
@@ -336,7 +336,7 @@ Each episode's working files live under `素材\<name>\`. This is how resuming w
 
 | Step | What it does | Output |
 |---|---|---|
-| 1 Confirm the source | Uses the publisher’s transcript when available, aligns timestamps, and retrieves fallback captions and video as needed | `transcript.md`, `source.info.json`, `video.mp4`, fallback captions when used |
+| 1 Save the transcript locally | Prefers the publisher’s transcript, verifies the local copy’s coverage, then aligns timestamps | Original transcript or captions, `transcript.md`, `source.info.json`, `video.mp4` |
 | 2 Analysis | Extracts key points, quotes and the guest's own wording; splits chapters; fixes translations of names and terms | `分析素材包.md` (analysis pack), `译名表.md` (glossary) |
 | 3 Writing | Writes each chapter from the outline, then runs the Chinese check | `chapters\01.md`, `02.md`, … |
 | 4 Blind read and polish | A reviewer who hasn't seen the English critiques the text; polishing follows | `盲读\` (blind read), `润色记录*.json` (polish log) |
