@@ -52,6 +52,8 @@ description: 从 YouTube 访谈链接一路做到配有原视频画面的中文�
 powershell -ExecutionPolicy Bypass -File 根\tools\fetch.ps1 -Url "<链接>" -Slug "<slug>" -PreserveTranscript
 ```
 
+工作稿已有 `- 逐字稿来源：<URL>` 时，重试下载也会自动保留这份稿件。
+
 需要用字幕生成工作稿时，再运行默认下载命令：
 
 ```powershell

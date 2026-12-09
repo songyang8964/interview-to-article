@@ -24,9 +24,14 @@ $ErrorActionPreference = 'Stop'
 
 $root = Split-Path -Parent $PSScriptRoot
 $dir = Join-Path $root "素材\$Slug"
-if ($PreserveTranscript -and -not (Test-Path -LiteralPath (Join-Path $dir 'transcript.md') -PathType Leaf)) {
+$transcriptPath = Join-Path $dir 'transcript.md'
+$hasTranscript = Test-Path -LiteralPath $transcriptPath -PathType Leaf
+if ($PreserveTranscript -and -not $hasTranscript) {
     throw '启用 -PreserveTranscript 前，请先在本期素材目录整理官方 transcript.md。'
 }
+$keepTranscript = $PreserveTranscript -or ($hasTranscript -and (
+    Select-String -LiteralPath $transcriptPath -Encoding utf8 -Pattern '^- 逐字稿来源[：:]\s*https?://' -Quiet
+))
 New-Item -ItemType Directory -Force $dir | Out-Null
 if (-not $YtDlp) {
     $local = Join-Path $PSScriptRoot 'yt-dlp.exe'
@@ -38,7 +43,7 @@ $common = @('--no-playlist', '--encoding', 'utf-8', '-P', $dir, '-o', 'source.%(
 if ($CookiesFrom) { $common += @('--cookies-from-browser', $CookiesFrom) }
 
 $sourceArgs = @('--skip-download', '--write-info-json')
-if ($PreserveTranscript) {
+if ($keepTranscript) {
     Write-Host "[1/3] 元数据 → $dir"
 } else {
     Write-Host "[1/3] 元数据与字幕 → $dir"
@@ -59,7 +64,7 @@ if (-not $SkipVideo) {
     Write-Host "[2/3] 跳过视频"
 }
 
-if ($PreserveTranscript) {
+if ($keepTranscript) {
     Write-Host '[3/3] 保留现有逐字稿'
 } else {
     Write-Host '[3/3] 生成逐字稿'
