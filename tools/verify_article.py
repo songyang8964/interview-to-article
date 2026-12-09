@@ -63,6 +63,7 @@ def quote_issues(lines, transcript):
             errors.append('正文开头的原片链接与逐字稿来源不一致')
         source_video = source_video or article_video
     verified = 0
+    used_excerpts = {}
     if not chapters:
         errors.append('找不到正文章标题')
     for first, _, title, last in chapters:
@@ -95,6 +96,10 @@ def quote_issues(lines, transcript):
             if not any(f' {excerpt} ' in f' {row} ' for row in source[stamp[2]]):
                 errors.append(f'{title}：原文在 {stamp[2]} 的发言中无法逐字匹配')
                 continue
+            if excerpt in used_excerpts:
+                errors.append(f'{title}：与「{used_excerpts[excerpt]}」重复使用同一条英文原话（{stamp[2]}）')
+                continue
+            used_excerpts[excerpt] = title
             count += 1
         if not 1 <= count <= 2:
             errors.append(f'{title}：逐字双语金句 {count} 条，要求 1–2 条')

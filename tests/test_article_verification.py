@@ -66,11 +66,24 @@ class QuoteTests(unittest.TestCase):
         self.assertTrue(any("至少 5 词" in error for error in errors))
 
     def test_each_chapter_requires_one_or_two_verified_quotes(self):
-        for n in (0, 3):
-            lines = ('## 一、起点\n\n' + '\n\n'.join(block() for _ in range(n))).splitlines()
-            errors, count = quote_issues(lines, TALK)
+        candidates = ('Curiosity comes before a quick answer.', 'Every answer deserves a second look.',
+                      'We spoke with three people today.')
+        transcript = '[00:00:10] Maya: ' + ' '.join(candidates)
+        for selected in ((), candidates):
+            lines = ('## 一、起点\n\n' + '\n\n'.join(map(block, selected))).splitlines()
+            errors, count = quote_issues(lines, transcript)
+            n = len(selected)
             self.assertEqual(count, n)
             self.assertIn(f'逐字双语金句 {n} 条', errors[-1])
+
+    def test_repeated_source_quote_does_not_satisfy_another_chapter(self):
+        repeat = block('CURIOSITY comes before a quick answer!', CITATION.replace('00:00:10', '00:00:20').replace('10s', '20s'))
+        draft = f'## 一、起点\n\n{block()}\n\n## 二、继续\n\n{repeat}'
+        transcript = TALK.splitlines()[0] + '\n[00:00:20] Maya: Curiosity comes before a quick answer.'
+        errors, count = quote_issues(draft.splitlines(), transcript)
+        self.assertEqual(count, 1)
+        self.assertTrue(any('重复使用同一条英文原话' in issue for issue in errors))
+        self.assertIn('二、继续：逐字双语金句 0 条', errors[-1])
 
     def test_four_parts_are_not_numbered_chapters(self):
         lines = [line for i in range(1, 5) for line in (f'## 第{i}部', f'### 第{i}章 题目', '正文')]
