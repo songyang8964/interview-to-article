@@ -6,7 +6,7 @@ import re
 import sys
 from collections import defaultdict
 from pathlib import Path
-from urllib.parse import unquote, urlparse
+from urllib.parse import parse_qs, unquote, urlparse
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from manuscript import article_chapters
@@ -16,6 +16,8 @@ TRANSCRIPT_ROW = re.compile(r'^\[(' + STAMP + r')\]\s+(.+)$')
 MIN_QUOTE_WORDS = 5
 QUOTE_BLOCK = re.compile(r'(?m)^> .+(?:\n> .+)*')
 IMAGE = re.compile(r'^!\[(.*?)\]\(<?([^<>\n]+?)>?\)\s*$', re.M)
+SOURCE_HEADER = re.compile(r'^- 链接[：:]\s*(https://\S+)\s*$', re.M)
+ARTICLE_SOURCE = re.compile(r'\[观看(?: YouTube )?原片\]\((https://[^)]+)\)')
 
 
 def words(text):
@@ -27,13 +29,39 @@ def timestamp_seconds(stamp):
     return hours * 3600 + minutes * 60 + seconds
 
 
+def youtube_video(url):
+    parsed = urlparse(url)
+    if parsed.scheme != 'https':
+        return None
+    if parsed.hostname == 'youtu.be':
+        match = re.fullmatch(r'/([A-Za-z0-9_-]+)', parsed.path)
+    elif parsed.hostname in {'youtube.com', 'www.youtube.com', 'm.youtube.com'}:
+        if parsed.path == '/watch':
+            ids = parse_qs(parsed.query).get('v', [])
+            return ids[0] if len(ids) == 1 and re.fullmatch(r'[A-Za-z0-9_-]+', ids[0]) else None
+        match = re.fullmatch(r'/(?:live|shorts|embed)/([A-Za-z0-9_-]+)', parsed.path)
+    else:
+        return None
+    return match[1] if match else None
+
+
 def quote_issues(lines, transcript):
     source = defaultdict(list)
+    transcript_header = re.split(r'(?m)^##\s|^\[\d{2}:\d{2}:\d{2}\]', transcript, maxsplit=1)[0]
+    source_link = SOURCE_HEADER.search(transcript_header)
+    source_video = youtube_video(source_link[1]) if source_link else None
     for line in transcript.splitlines():
         if match := TRANSCRIPT_ROW.match(line):
             source[match[1]].append(words(match[2]))
     chapters = article_chapters(lines)
     errors = []
+    if chapters:
+        opening = '\n'.join(lines[:chapters[0][0]])
+        article_link = ARTICLE_SOURCE.search(opening)
+        article_video = youtube_video(article_link[1]) if article_link else None
+        if source_video and article_video and source_video != article_video:
+            errors.append('正文开头的原片链接与逐字稿来源不一致')
+        source_video = source_video or article_video
     verified = 0
     if not chapters:
         errors.append('找不到正文章标题')
@@ -55,9 +83,14 @@ def quote_issues(lines, transcript):
             if not stamp:
                 errors.append(f'{title}：引语缺带时间戳的来源链接')
                 continue
-            offset = re.search(r'(?:[?&]t=)(\d+)s?(?:[&#]|$)', stamp[3])
-            if urlparse(stamp[3]).hostname not in {'youtube.com', 'www.youtube.com', 'm.youtube.com', 'youtu.be'} or not offset or int(offset[1]) != timestamp_seconds(stamp[2]):
+            offsets = parse_qs(urlparse(stamp[3]).query, keep_blank_values=True).get('t', [])
+            offset = re.fullmatch(r'(\d+)s?', offsets[0]) if len(offsets) == 1 else None
+            linked_video = youtube_video(stamp[3])
+            if not linked_video or not offset or int(offset[1]) != timestamp_seconds(stamp[2]):
                 errors.append(f'{title}：引语显示时间与视频跳转不一致（{stamp[2]}）')
+                continue
+            if source_video and linked_video != source_video:
+                errors.append(f'{title}：引语链接未指向本期原片（{stamp[2]}）')
                 continue
             if not any(f' {excerpt} ' in f' {row} ' for row in source[stamp[2]]):
                 errors.append(f'{title}：原文在 {stamp[2]} 的发言中无法逐字匹配')

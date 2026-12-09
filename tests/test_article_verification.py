@@ -44,6 +44,21 @@ class QuoteTests(unittest.TestCase):
                 self.assertEqual(count, 0)
                 self.assertTrue(errors)
 
+    def test_quote_must_link_to_the_same_video_as_transcript_or_article(self):
+        draft = f'## 一、起点\n\n{block()}'
+        other_video = 'https://www.youtube.com/watch?v=other123'
+        for opening, transcript in (
+            ('', f'# 节目\n\n- 链接：{other_video}\n\n## 逐字稿\n\n{TALK}'),
+            (f'# 节目\n\n[观看 YouTube 原片]({other_video})\n\n', TALK),
+        ):
+            with self.subTest(opening=opening):
+                errors, count = quote_issues((opening + draft).splitlines(), transcript)
+                self.assertEqual(count, 0)
+                self.assertTrue(any('未指向本期原片' in error for error in errors))
+
+        source = f'# 节目\n\n- 链接：https://www.youtube.com/watch?v=demo123\n\n{TALK}'
+        self.assertEqual(quote_issues(draft.splitlines(), source), ([], 1))
+
     def test_literal_label_is_not_a_gold_quote(self):
         lines = f'## 一、起点\n\n{block("a quick answer")}'.splitlines()
         errors, count = quote_issues(lines, TALK)
