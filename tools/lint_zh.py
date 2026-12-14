@@ -59,7 +59,20 @@ PATTERNS = [
     ('WARN', '口语填充', r'我是说|你知道(?:吗|[，,])|对吧|说实话|(?:^|[，。“"])就是这样[。，！”"]|老实说|嗯|好吧|你懂的|怎么说呢',
      '英文口头禅逐字带进中文（泽连斯基一篇"就是这样"出现 11 次）：大多删掉'),
     ('WARN', '自问自答', r'为什么[？?]\s*因为', '"Why? Because…"句式，一章最多留一处'),
+    # —— 以下规则借鉴 Addy Osmani《Good writing, with or without an agent》，按访谈实录的忠实要求改写过（见 docs/设计说明.md） ——
+    ('WARN', '空洞大词', r'至关重要|极其重要|举足轻重|不可或缺|颠覆性|颠覆式|革命性|划时代|里程碑式|范式转移|变革性|意义重大|具有重要意义',
+     '只说"很重要"，没说会发生什么：编辑自写的改成具体后果；受访者的话按原话强弱写，拿不准是否译重了（important 写成"至关重要"）记进润色疑问'),
+    ('WARN', '无来源说法', r'研究(?:表明|显示)|有研究(?:发现|指出)|专家(?:们)?(?:认为|指出|一致认为)|业内(?:普遍)?(?:认为|公认)|数据(?:显示|表明)|据统计|普遍认为',
+     '读者看不到来源：受访者这样说就照实转述，不替他补出处，核查放文末附注；编辑自写的（开头、编者注、结尾）给出具体来源'),
+    ('WARN', '套路结尾', r'未来可期|值得我们(?:每个人)?(?:深思|思考)|(?:留|带)给我们(?:的)?(?:思考|启示)',
+     '替读者抒情的收尾：平实收住，写受访者最后怎么说'),
 ]
+# 只查编辑自写部分（开头、编者注、结尾一节、小标题）的句式：受访者原话里的同类句式要照原话保留
+EDITOR_ONLY_PATTERNS = [
+    ('WARN', '"不是A而是B"', r'不是.{1,15}[，,]\s*而是',
+     '编辑自写处先立靶子再推翻：谁主张过 A？没人主张就直接说 B'),
+]
+EDITOR_TAIL_HEAD = re.compile(r'^(?:结尾|写在最后)(?:$|[\s：:])')  # 只认这样开头的小标题，章题里带"结尾"二字的不算
 # 文末附注、复核说明里允许谈整理过程和字幕
 APPENDIX_ONLY_OK = {'元叙述', '编造细节'}
 APPENDIX_HEAD = re.compile(r'附注|复核|资料说明|核查|来源说明|参考资料')
@@ -86,6 +99,7 @@ def lint(path: Path, full=False):
     chapters = article_chapters(lines)
     chapter_names = {i + 1: title for i, _, title, _ in chapters}
     issues, chapter, in_code, in_appendix = [], '（开头）', False, False
+    section = ''  # 最近一个小标题（任意层级），用来认出"结尾"一节
     zh_chars = 0
     dashes = 0
     feichang = 0
@@ -105,6 +119,11 @@ def lint(path: Path, full=False):
                 in_appendix = True
             if i in chapter_names:
                 chapter = chapter_names[i]
+            section = raw.strip('# ').strip()
+            if not in_appendix:  # 小标题是编辑写的
+                for level, rule, pat, hint in EDITOR_ONLY_PATTERNS:
+                    if re.search(pat, section):
+                        add(level, rule, i, section, hint)
             continue
         line = strip_inline(raw)
         is_quote_block = raw.lstrip().startswith('>')
@@ -130,6 +149,13 @@ def lint(path: Path, full=False):
                 # 受访者原话里的口头禅不算编辑违规，降为提醒
                 in_quote = any(a <= m.start() < b for a, b in quoted)
                 add('WARN' if in_quote else level, rule + ('（引语内）' if in_quote else ''), i, ctx, hint)
+
+        # 编辑自写的部分：文章开头（第一个章节标题之前）、"结尾"一节、编者注；金句块是原话，不查
+        if not in_appendix and not is_quote_block and (
+                chapter == '（开头）' or EDITOR_TAIL_HEAD.search(section) or EDITOR_NOTE.match(line)):
+            for level, rule, pat, hint in EDITOR_ONLY_PATTERNS:
+                for m in re.finditer(pat, line):
+                    add(level, rule, i, line[max(0, m.start() - 15): m.end() + 15], hint)
 
         if line.count('——') >= 3:
             add('WARN', '破折号过多', i, line[:60], '一段 3 个以上破折号：改用逗号、句号或拆句')
